@@ -11,7 +11,7 @@ The Port-Mercury starter kit demonstrates a typical development configuration wi
 
 ```yaml
 # Spaceport configuration manifest file (MERCURY)
-# See also: https://www.spaceport.com.co/docs/configuration-manifest
+# See also: https://spaceport.sh/docs/manifest-overview
 
 spaceport name: port-mercury
 
@@ -78,7 +78,7 @@ MadAve-Collab is a production collaborative application that shows how a deploye
 **File:** `config.spaceport`
 
 ```yaml
-# See: https://www.spaceport.com.co/docs/configuration-manifest
+# See: https://spaceport.sh/docs/manifest-overview
 
 spaceport name: madave-collab
 spaceport root: /opt/spaceport/madavecollab
