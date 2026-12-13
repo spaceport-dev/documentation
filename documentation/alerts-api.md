@@ -355,7 +355,7 @@ WebSocket messages must be JSON containing a `handler-id` field. If `on socket d
 | `on document modified` | `type`, `action`, `old`/`document`, `difference`, `operation` | After save or remove (synchronous) |
 | `on document remove` | `type`, `document` | Before document removal |
 | `on document removed` | `type`, `document`, `operation` | After document removal |
-| `on document conflict` | `type`, `action`, `document`, `conflicted`, `changes`, `differences` | CouchDB revision conflict detected |
+| `on document conflict` | `type`, `action`, `document`, `conflicted`, `previous`, `changes`, `differences`, `resolved` | Revision conflict detected during save; the save is refused unless a handler sets `resolved = true` |
 
 ### Authentication Events
 
