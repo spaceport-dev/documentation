@@ -386,7 +386,7 @@ http:
 **Type:** `Boolean`
 **Default:** `true`
 
-When `true`, `OPTIONS` and `HEAD` requests are automatically responded to with a `200` status and the appropriate CORS headers, without invoking any Alert handlers. Set to `false` if you need custom handling for preflight requests.
+When `true`, `OPTIONS` requests (CORS preflights) are automatically responded to with a `200` status and the appropriate CORS headers, without invoking any Alert handlers. Set to `false` if you need custom handling for preflight requests. `HEAD` requests are not affected by this setting: they run as `GET`, without the response body.
 
 ```yaml
 http:

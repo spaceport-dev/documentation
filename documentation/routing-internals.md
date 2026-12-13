@@ -63,12 +63,12 @@ CORS headers are set on every response (not just preflight):
 |---|---|
 | `Access-Control-Allow-Origin` | Mirrors the `Origin` request header |
 | `Access-Control-Allow-Credentials` | From `http.allow credentials` (default: `true`) |
-| `Access-Control-Allow-Headers` | From `http.allow headers` (default: `*`) |
-| `Access-Control-Allow-Methods` | Mirrors the `Access-Control-Request-Method` request header |
+| `Access-Control-Allow-Headers` | From `http.allow headers` (default: `Content-Type`) |
+| `Access-Control-Allow-Methods` | The allowed methods from `http.methods.allow`, comma-separated (default: `GET, POST, PUT, PATCH, DELETE, OPTIONS`) |
 
-**Why mirror Origin?** The HTTP spec does not allow `Access-Control-Allow-Origin: *` when `Access-Control-Allow-Credentials: true`. By mirroring the request's Origin, Spaceport effectively allows all origins while maintaining credential support. This means CORS is permissive by default — if you need to restrict origins, you'll need to handle it in a high-priority `on page hit` handler or via a reverse proxy.
+**Why mirror Origin?** The HTTP spec does not allow `Access-Control-Allow-Origin: *` when `Access-Control-Allow-Credentials: true`. By mirroring the request's Origin, Spaceport effectively allows all origins while maintaining credential support. This means CORS is permissive by default — if you need to restrict origins, set `Access-Control-Allow-Origin` with `r.setResponseHeader()` in a high-priority passive wildcard hook (`@Alert(value = '~on /(.*) hit', priority = 1000, passive = true)`), or at a reverse proxy. `on page hit` is too late for this: it runs after the route has written its response. Preflight `OPTIONS` requests are answered before any hook runs unless `http.auto process options` is `false`.
 
-### Step 3: OPTIONS / HEAD Auto-Response
+### Step 3: OPTIONS Auto-Response and HEAD
 
 If the request method is `OPTIONS` and `http.auto process options` is `true` (default):
 - The CORS headers (already set in step 2) are sufficient.
@@ -76,18 +76,19 @@ If the request method is `OPTIONS` and `http.auto process options` is `true` (de
 - No alerts fire. Processing stops.
 
 If the request method is `HEAD`:
+- It is routed as `GET`: the method check, request data, and route alerts (`on <target> GET`) are the same as for a `GET` request. `r.context.method` is `'HEAD'`.
 - The pipeline continues normally (alerts fire, handlers execute).
 - The response body is suppressed at the end. Only headers and status are sent.
 
 ### Step 4: Method Whitelist
 
-The request method is checked against `http.methods.allow` (default: `GET`, `POST`, `PUT`, `DELETE`, `PATCH`).
+The request method is checked against `http.methods.allow` (default: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`).
 
 If the method is not in the whitelist:
 - A **405 Method Not Allowed** response is sent.
 - Processing stops. No alerts fire.
 
-`OPTIONS` and `HEAD` are exempt from this check — they're handled in step 3 regardless of the whitelist.
+`OPTIONS` is answered in step 3, before this check, while `http.auto process options` is `true`. `HEAD` is checked as `GET`: it is allowed whenever `GET` is.
 
 ### Step 5: Parse Request Headers
 
@@ -158,6 +159,8 @@ These are dispatched together via `Alerts.invokeAll()`:
 Alerts.invokeAll(['on /users/123 hit', 'on /users/123 GET'], httpContext)
 ```
 
+A `HEAD` request uses `GET` here, so `on /users/123 GET` handlers answer it too.
+
 `invokeAll` iterates all registered handlers once, in global priority order. For each handler, it checks whether the handler's event string matches **any** of the provided strings. This means:
 
 - A handler for `'on /users/123 hit'` at priority 10 and a handler for `'on /users/123 GET'` at priority 5 will run in that order (10, then 5).
@@ -173,10 +176,12 @@ Note that "claimed" is not quite the same as "matched": a hook registered with `
 Regardless of what happened in step 10 — whether a route matched, whether an error occurred, whether the result was cancelled — a separate alert pass fires:
 
 ```groovy
-Alerts.invoke('on page hit', httpContext)
+HttpResult pageHit = new HttpResult(httpContext)
+pageHit.called = routed   // whether a non-passive route handler claimed the request
+Alerts.invoke('on page hit', httpContext, pageHit)
 ```
 
-This is a completely independent dispatch. It has its own set of registered handlers with their own priority order. The `HttpResult` from step 10 is reused (same context, same state), so `on page hit` handlers can see whether a route claimed the request (`r.called` — passive hooks don't set it), what status was set, and any data written to the context.
+This is a completely independent dispatch. It has its own set of registered handlers with their own priority order. Its handlers share the request's context, so they see the status that was set and any data written to the context. `r.called` reports whether a route claimed the request (passive hooks don't), and every `on page hit` handler sees the same value: page-hit handlers don't set it. A route's `r.cancelled` does not carry over, so `on page hit` always runs.
 
 Common uses:
 - Serve custom 404 pages when `!r.called`

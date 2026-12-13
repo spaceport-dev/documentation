@@ -698,5 +698,8 @@
   },
   "forms-guide": {
     "server-action-forms-base64": "Server Action Forms (Base64 Data URLs)"
+  },
+  "routing-internals": {
+    "step-3-options--head-auto-response": "Step 3: OPTIONS Auto-Response and HEAD"
   }
 }

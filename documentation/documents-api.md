@@ -168,10 +168,10 @@ doc.fields.counter = 42
 Operation result = doc.save()
 ```
 
-- **Returns:** `Operation` — the result of the CouchDB PUT request.
+- **Returns:** `Operation` — the result of the save. Check `ok` (or `wasSuccessful()`): a save of an out-of-date instance is refused.
 - **Behavior:**
   1. Fetches the latest uncached revision from CouchDB.
-  2. Compares `_rev` values. If they match, proceeds with a normal save. If they differ, enters the conflict resolution path.
+  2. Compares `_rev` values. If they match, proceeds with a normal save. If they differ, the document was saved elsewhere since this instance was loaded, and the save follows the conflict path below.
   3. If `DocumentFeature.CREATE_DIFF` is enabled, computes a property-level diff.
   4. If `DocumentFeature.KEEP_HISTORY` is enabled and changes exist, records them in `updates`.
   5. Fires `on document save` (synchronous, pre-write).
@@ -179,7 +179,19 @@ Operation result = doc.save()
   7. On success (`o?.ok == true`), updates `_rev` with the new revision and refreshes `_attachments` with CouchDB's `stub: true` entries if inline attachments were uploaded, so later saves do not re-upload attachment bytes.
   8. Fires `on document modified` (synchronous, post-write).
   9. Fires `on document saved` (asynchronous, in a new thread).
-- **See also:** [Documents Internals](documents-internals.md) for the full save lifecycle and conflict resolution flow.
+- **Revision conflicts:** When this instance's `_rev` is out of date, `save()` writes nothing and returns an `Operation` with `ok: false` and `error: 'conflict'`. The newer revision in CouchDB is kept, this instance keeps its unsaved changes, and the document is dropped from the cache so the next `get()` loads the current revision. Reload and reapply the change:
+
+  ```groovy
+  Operation o = doc.save()
+  if (!o.ok && o.error == 'conflict') {
+      def fresh = Document.get(doc._id, doc.database)
+      fresh.fields.counter = 42
+      o = fresh.save()
+  }
+  ```
+
+  To merge automatically instead, handle `on document conflict`: merge into `r.context.document` and set `r.context.resolved = true`, and the save is written on top of the current revision.
+- **See also:** [Documents Internals](documents-internals.md#save-lifecycle-conflict-path) for the full save lifecycle and conflict resolution flow.
 
 ---
 
@@ -391,7 +403,7 @@ These alerts are fired during document operations. Listen for them with `@Alert`
 | `on document modified` | After save or remove (synchronous) | `type`, `action` (`'saved'` or `'removed'`), `old`, `document`, `difference`, `operation` |
 | `on document remove` | Before deleting from CouchDB (synchronous) | `type`, `document` |
 | `on document removed` | After deleting from CouchDB (synchronous) | `type`, `document`, `operation` |
-| `on document conflict` | During save when `_rev` mismatch is detected | `type`, `action`, `document`, `conflicted`, `changes`, `differences` |
+| `on document conflict` | During save when `_rev` mismatch is detected (synchronous, pre-write) | `type`, `action`, `document`, `conflicted`, `previous`, `changes`, `differences`, `resolved` |
 
 ```groovy
 import spaceport.computer.alerts.Alert

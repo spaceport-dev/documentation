@@ -87,7 +87,7 @@ For example, `"settings/my-app"` or `"_design/views/articles"`.
 ### Cache Implications
 
 - Multiple calls to `Document.get('x', 'db')` return the **same object instance**, so mutations are visible to all holders of that reference.
-- The cache is never automatically invalidated. If another process modifies a document in CouchDB, the cached copy becomes stale until `getUncached()` or `close()` is called.
+- The cache is never automatically invalidated. If another process modifies a document in CouchDB, the cached copy stays stale until `close()` is called or a save of it is refused as a conflict (see [Refused Saves](#refused-saves)).
 - The cache is application-wide (static field), so all threads share the same document instances.
 
 ---
@@ -136,7 +136,7 @@ This means transient fields (like `database`) and unlisted properties are never 
 
 ## Save Lifecycle (Conflict Path)
 
-When `document.save()` is called and the `_rev` values do **not** match:
+When `document.save()` is called and the `_rev` values do **not** match, the document was saved elsewhere since this instance was loaded. Writing anyway would discard that other save, so the save is refused unless an `on document conflict` handler resolves it:
 
 ```
 1. [synchronized] Enter save()
@@ -144,29 +144,64 @@ When `document.save()` is called and the `_rev` values do **not** match:
 3. Compare current._rev with this._rev
 4. _rev values DO NOT MATCH -> conflict path
    a. Fetch the specific revision matching this._rev from CouchDB -> 'previous'
-      (This is the version the caller was working from)
-   b. Compute 'changesRequested': diff between 'this' and 'previous'
-      - This tells us what the caller intended to change
+      (the version this instance was loaded at; null if compaction has removed it)
+   b. Compute 'changes': diff between 'this' and 'previous'
+      - What this instance changed
    c. Compute 'differences': diff between 'previous' and 'current'
-      - This tells us what someone else changed while we were working
+      - What was saved elsewhere in the meantime
    d. Fire 'on document conflict' alert (synchronous)
       - Context: type, action='conflict', document (this), conflicted (current),
-                 changes (changesRequested map), differences (diff map)
-      - Conflict handlers can modify 'this' to merge changes
-   e. If the conflict alert was called (handler existed):
-      - Recompute final diff between modified 'this' and 'previous'
-   f. If KEEP_HISTORY enabled and changes exist, record in updates
-   g. Fire 'on document save' alert (synchronous, pre-write)
-   h. Force this._rev = current._rev (so CouchDB accepts the write)
-   i. CouchHandler.updateDoc(this, database) -> HTTP PUT
-   j. Update this._rev with new revision
-   k. Fire 'on document modified' and 'on document saved' alerts
+                 previous, changes, differences, resolved=false
+      - A handler resolves the conflict by merging into 'document' and setting
+        resolved = true
+   e. Not resolved (no handler set resolved = true, or a handler set r.cancelled):
+      - Remove this document from the cache
+      - Return Operation(ok: false, error: 'conflict'). Nothing is written.
+   f. Resolved: recompute 'changes' between the merged 'this' and 'previous'
+   g. If KEEP_HISTORY enabled and changes exist, record in updates
+   h. Fire 'on document save' alert (synchronous, pre-write)
+   i. Carry over attachments on 'current' that this instance doesn't know about
+   j. Set this._rev = current._rev, then CouchHandler.updateDoc(this, database) -> HTTP PUT
+   k. Update this._rev with new revision
+   l. Fire 'on document modified' and 'on document saved' alerts
 5. Return Operation
 ```
 
-The conflict path uses `CouchHandler.getDocRevision()` to fetch a specific historical revision from CouchDB (via the `?rev=` query parameter), enabling precise three-way comparison.
+The conflict path uses `CouchHandler.getDocRevision()` to fetch a specific historical revision from CouchDB (via the `?rev=` query parameter), enabling precise three-way comparison. If compaction has removed that revision, `previous` is `null` and `changes` and `differences` are empty; a handler can still compare `document` with `conflicted`.
 
-**Important:** The conflict resolution mechanism is marked as "WORK IN PROGRESS" in the source code and has not been used in any of the real-world example projects. In practice, conflicts are rare in typical Spaceport applications because the `save()` method is `synchronized` per document instance, and the caching system means most code operates on the same in-memory object.
+### Refused Saves
+
+A refused save leaves the newer revision in CouchDB untouched. The instance keeps its unsaved changes and its old `_rev`, and is removed from the cache, so the next `get()` returns the current revision. Reapply the change to that copy and save again. Cargo mirrored to a document recovers the same way: its next change saves onto the current revision.
+
+Within one process, `get()` hands every caller the same cached instance and `save()` is `synchronized` on it, so conflicts come from other processes sharing the database, instances loaded with `getUncached()`, or edits made outside the application.
+
+### Resolving Conflicts
+
+`on document conflict` fires for every document, so a handler resolves only the conflicts it merges, and says so by setting `resolved`:
+
+```groovy
+import spaceport.computer.alerts.Alert
+import spaceport.computer.alerts.results.Result
+import spaceport.computer.memory.physical.Document
+
+class CounterMerge {
+
+    @Alert('on document conflict')
+    static _mergeCounter(Result r) {
+        if (r.context.type != 'counter') return
+
+        Document mine   = r.context.document
+        Document theirs = r.context.conflicted
+        int base = (r.context.previous?.fields?.count ?: 0) as int
+
+        // Keep both increments: theirs, plus what this instance added since it loaded
+        mine.fields.count = (theirs.fields.count as int) + ((mine.fields.count as int) - base)
+        r.context.resolved = true
+    }
+}
+```
+
+Setting `r.cancelled = true` leaves the save refused and stops later conflict handlers.
 
 ---
 

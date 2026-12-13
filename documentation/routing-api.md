@@ -112,7 +112,7 @@ host:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `http.methods.allow` | `List<String>` | `['GET', 'POST', 'PUT', 'DELETE', 'PATCH']` | Allowed HTTP methods. Requests with methods not in this list receive a **405 Method Not Allowed** response. |
+| `http.methods.allow` | `List<String>` | `['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']` | Allowed HTTP methods. Requests with methods not in this list receive a **405 Method Not Allowed** response. |
 
 ```yaml
 http:
@@ -125,7 +125,7 @@ http:
       - PATCH
 ```
 
-`OPTIONS` and `HEAD` requests are handled automatically regardless of this setting (see [Auto-Processed Methods](#auto-processed-methods)).
+`OPTIONS` preflight requests are answered automatically regardless of this setting while `http.auto process options` is `true`, and `HEAD` is allowed whenever `GET` is (see [Auto-Processed Methods](#auto-processed-methods)).
 
 ### Auto-Processed Methods
 
@@ -133,21 +133,21 @@ http:
 |---|---|---|---|
 | `http.auto process options` | `Boolean` | `true` | When `true`, OPTIONS requests are answered automatically with CORS headers. When `false`, OPTIONS requests pass through to your alert handlers. |
 
-HEAD requests are always auto-processed — they run the normal handler pipeline but suppress the response body.
+`HEAD` requests run as `GET`: the same `on <path> hit` and `on <path> GET` handlers fire, and the response carries the same status and headers without the body. `r.context.method` is `'HEAD'`, so a handler can skip work a `HEAD` request doesn't need, such as counting a page view.
 
 ### Cache Control
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `http.cache control` | `String` | `'no-cache'` | Value of the `Cache-Control` response header. |
+| `http.cache control` | `String` | `'no-cache, no-store, must-revalidate'` | Value of the `Cache-Control` response header. |
 | `http.pragma` | `String` | `'no-cache'` | Value of the `Pragma` response header. |
-| `http.expires` | `String` | `'0'` | Value of the `Expires` response header. |
+| `http.expires` | `Long` | `0` | Milliseconds until the response expires. `0` sets `Expires` to make the response immediately stale; a positive value sets it to the current time plus this value. |
 
 ```yaml
 http:
   cache control: no-store, must-revalidate
   pragma: no-cache
-  expires: '0'
+  expires: 0
 ```
 
 These headers are set on every HTTP response before your handlers execute.
@@ -157,7 +157,7 @@ These headers are set on every HTTP response before your handlers execute.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `http.allow credentials` | `Boolean` | `true` | Sets `Access-Control-Allow-Credentials` header. |
-| `http.allow headers` | `String` | `'*'` | Value of `Access-Control-Allow-Headers`. |
+| `http.allow headers` | `String` | `'Content-Type'` | Value of `Access-Control-Allow-Headers`. |
 
 ```yaml
 http:
@@ -167,7 +167,7 @@ http:
 
 **CORS behavior:**
 - `Access-Control-Allow-Origin` is set to the request's `Origin` header value (mirrored). This effectively allows all origins while supporting credentialed requests (the `*` wildcard doesn't work with `credentials: true` in browsers).
-- `Access-Control-Allow-Methods` mirrors the `Access-Control-Request-Method` from the preflight request.
+- `Access-Control-Allow-Methods` lists the allowed methods from `http.methods.allow`, comma-separated.
 - When `http.auto process options` is `true` (default), preflight OPTIONS requests are answered automatically with these headers and a 200 status.
 
 ### Client Cookie
