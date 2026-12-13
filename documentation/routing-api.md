@@ -125,7 +125,7 @@ http:
       - PATCH
 ```
 
-`OPTIONS` and `HEAD` requests are handled automatically regardless of this setting (see [Auto-Processed Methods](#auto-processed-methods)).
+`OPTIONS` preflight requests are answered automatically regardless of this setting while `http.auto process options` is `true`, and `HEAD` is allowed whenever `GET` is (see [Auto-Processed Methods](#auto-processed-methods)).
 
 ### Auto-Processed Methods
 
@@ -133,7 +133,7 @@ http:
 |---|---|---|---|
 | `http.auto process options` | `Boolean` | `true` | When `true`, OPTIONS requests are answered automatically with CORS headers. When `false`, OPTIONS requests pass through to your alert handlers. |
 
-HEAD requests are always auto-processed — they run the normal handler pipeline but suppress the response body.
+`HEAD` requests run as `GET`: the same `on <path> hit` and `on <path> GET` handlers fire, and the response carries the same status and headers without the body. `r.context.method` is `'HEAD'`, so a handler can skip work a `HEAD` request doesn't need, such as counting a page view.
 
 ### Cache Control
 
