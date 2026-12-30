@@ -281,7 +281,7 @@ The attribute is removed automatically when the response arrives.
 
 ### Traditional POST (Recommended for Files)
 
-For file uploads, use a traditional multipart form. Spaceport handles `multipart/form-data` natively — file inputs become maps with `name` (original filename) and `data` (byte array), while regular fields remain strings.
+For file uploads, use a traditional multipart form. Spaceport handles `multipart/form-data` natively — file inputs become maps with `name` (original filename) and `data` (byte array), while regular fields remain strings. A field left empty arrives as `''`, as in a urlencoded form, and a file input with nothing chosen is absent.
 
 ```html
 <form action="/upload" method="POST" enctype="multipart/form-data">

@@ -58,7 +58,7 @@ Spaceport automatically parses the request body based on the `Content-Type` head
 | Content-Type | Parsing Behavior |
 |---|---|
 | `application/json` | JSON body parsed into a Map via `JsonSlurper`. Nested structures preserved. |
-| `multipart/form-data` | Each part extracted. File parts stored as `[name: String, data: byte[]]` maps (or a `List` of maps when multiple files share a field name). Non-file parts stored as strings. Maximum request size: **50 MB**. |
+| `multipart/form-data` | Each part extracted. File parts stored as `[name: String, data: byte[]]` maps (or a `List` of maps when multiple files share a field name). Text fields stored as strings, decoded as UTF-8 unless the part names another charset; an empty field is `''`. A file input with nothing chosen is left out. Maximum request size: **50 MB**. |
 | `application/x-www-form-urlencoded` | Standard form key-value pairs parsed into the data map. |
 | *(query string)* | Query parameters parsed from the URL and merged into the data map. Always parsed, regardless of Content-Type. A missing `Content-Type` header is handled safely. |
 | *(other / none)* | No body parsing. Only query string parameters are available. |

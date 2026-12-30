@@ -102,6 +102,7 @@ The base result object passed to every alert handler. Mutable — handlers modif
 |---|---|---|---|
 | `cancelled` | `boolean` | `false` | Set to `true` to stop the handler chain. No further handlers will execute. |
 | `called` | `boolean` | `false` | `true` if at least one non-passive handler matched and executed. Handlers registered with `passive = true` run without setting it. Used internally to detect 404s. |
+| `error` | `Throwable` | `null` | The most recent exception thrown by a handler. For HTTP routes, a handler that throws stops the chain and the response is a 500. |
 | `matches` | `List<String>` | `[]` | Regex capture groups from the matching event string. 0-indexed. |
 | `context` | `Object` | *(from invoker)* | The context data provided by the event source. Type varies by event. |
 
@@ -205,7 +206,7 @@ r.addResponseHeader('X-Custom', 'value')
 Sets (replaces) a response header. Same type support as `addResponseHeader`. Returns `this` for chaining.
 
 ##### `setRedirectUrl(String url)`
-Sends a 302 redirect to the specified URL.
+Sends a 302 redirect to the specified URL. A path on this site, such as `/dashboard`, is sent as a relative `Location`, so the browser keeps the scheme and host it used, including behind a TLS proxy. A path that a browser could read as another host, such as `//example.com`, is made absolute on the current host.
 
 ```groovy
 r.setRedirectUrl('/dashboard')

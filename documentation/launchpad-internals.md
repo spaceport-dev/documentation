@@ -80,7 +80,7 @@ text = text.replaceAll(/<g:javascript>/, '<script type="text/javascript">')
 text = text.replaceAll(/<\/g:javascript>/, '</script>')
 ```
 
-**4. Generator tag processing.** All `<g:*>` tags are processed from innermost to outermost. The engine locates the *last* `<g:` occurrence in the text, processes it, then repeats until no more remain. This inside-out approach ensures nested generators are resolved before their parents.
+**4. Generator tag processing.** Self-closing tags (`<g:tag attributes/>`) are first expanded to `<g:tag attributes></g:tag>`. All `<g:*>` tags are processed from innermost to outermost. The engine locates the *last* `<g:` occurrence in the text, processes it, then repeats until no more remain. This inside-out approach ensures nested generators are resolved before their parents.
 
 For each tag, the engine:
 
@@ -95,6 +95,7 @@ For each tag, the engine:
 | Generator | Input | Output |
 |---|---|---|
 | `<g:each in="source" var="x">body</g:each>` | Source collection + optional var name | `<% for (def x in source) { %> body <% } %>` |
+| `<g:prime src="part.ghtml"/>` | Part name, or `${expression}` | `${ prime('part.ghtml') }` |
 | `<g:repeat count="n">body</g:repeat>` | Count attribute | Literal string repetition of body `n` times |
 
 Iteration sources accept three syntaxes for their value attributes:
@@ -130,7 +131,7 @@ ${ _{ ;try{$myHandler.delegate=actionDelegate;$myHandler.resolveStrategy=Closure
 
 This transformation also applies to regular script-scoped closure assignments (`= { ... }`) that contain `$closureName()` calls.
 
-**7. Root-level `def` removal.** The `removeDefsOutsideBraces()` method strips `def` keywords from variable declarations at the root scope (not inside `{ }` blocks). It uses brace-depth tracking to determine whether each `def` is at the top level:
+**7. Root-level `def` removal.** The `removeDefsOutsideBraces()` method strips `def` keywords from variable declarations in `<% %>` scriptlets at the root scope (not inside `{ }` blocks). Page text, scripts, and attributes are not affected. It uses brace-depth tracking to determine whether each `def` is at the top level:
 
 ```groovy
 text = removeDefsOutsideBraces(text)
@@ -150,7 +151,7 @@ text = text.replaceAll(/\$\{\{\s*/, '\\${ _{ _script, _registration -> ')
 
 So `${{ dock.counter.get() }}` becomes `${ _{ _script, _registration -> dock.counter.get() }}`. The two parameters (`_script`, `_registration`) signal to the `bind()` method that this is a "launch reaction" rather than a "launch binding" (server action).
 
-**9. `<g:prime>` inline inclusion.** Tags like `<g:prime src="partial.ghtml"/>` are replaced with the rendered content of the referenced file. This inclusion happens during preprocessing, before the template is compiled, so the primed content becomes part of the same compiled script.
+**9. `<g:prime>` inline inclusion.** The generator in step 4 turns `<g:prime src="partial.ghtml"/>` into a `${ prime('partial.ghtml') }` call. The part is compiled as its own template and rendered when the call runs, so its output, including any request data, is never compiled as template source.
 
 **10. Import conversion.** JSP/GSP-style import directives are extracted, converted to Groovy import statements, and prepended to the template text:
 

@@ -109,6 +109,8 @@ Mutation at cargo.root['a'].root['b'].root['c']
 
 ## External Save Handling: `@Alert('on document saved')`
 
+Removing a document disconnects its mirror: the Cargo keeps its values as plain in-memory Cargo, and `Cargo.fromDocument()` on a new document with the same id returns a new instance.
+
 When a document is saved externally (by another process, another server in a cluster, or a CouchDB replication event), the Cargo mirror must be updated to reflect the new state. This is handled by an Alert listener:
 
 ```groovy

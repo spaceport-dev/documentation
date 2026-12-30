@@ -105,7 +105,7 @@ The request body and query string are parsed into a `Map` based on Content-Type:
 | Content-Type | Parsing |
 |---|---|
 | `application/json` | `JsonSlurper.parseText(body)` |
-| `multipart/form-data` | Each `Part` extracted; file parts stored as `[name: String, data: byte[]]` maps (promoted to a `List` on repeated field names), non-file parts as strings. Max size: 50 MB. |
+| `multipart/form-data` | Each `Part` extracted; file parts stored as `[name: String, data: byte[]]` maps (promoted to a `List` on repeated field names), text fields as strings (UTF-8 unless the part names another charset, `''` when empty). Empty file parts are skipped. Max size: 50 MB. |
 | `application/x-www-form-urlencoded` | Standard form parsing. |
 | *(query string)* | Always parsed. Merged into the same map. |
 
@@ -166,6 +166,7 @@ A `HEAD` request uses `GET` here, so `on /users/123 GET` handlers answer it too.
 - A handler for `'on /users/123 hit'` at priority 10 and a handler for `'on /users/123 GET'` at priority 5 will run in that order (10, then 5).
 - A handler matching both strings (e.g., a regex like `'~on /users/.* hit'`) is only invoked once, not twice.
 - If any handler sets `result.cancelled = true`, no further handlers execute in this pass.
+- If any handler throws, including a `passive` one, no further handlers execute in this pass and the response becomes a 500 (see [Step 12](#step-12-error-handling)).
 
 After `invokeAll` returns, if `result.called` is `false` (no handler claimed the request), the response status is set to **404**.
 
@@ -190,12 +191,15 @@ Common uses:
 
 ### Step 12: Error Handling
 
-If an exception occurs during steps 10 or 11:
+If a route handler throws in step 10:
+- The exception is logged, and the remaining route handlers are skipped. An authentication gate that fails never lets the request through to the route behind it.
+- The body written so far is discarded, along with the content type, length, disposition, and caching headers. Other headers, such as cookies, are kept.
 - The response status is set to **500**.
-- The exception is logged.
-- `on page hit` still fires (if the error was in step 10). This means your error page handler can catch 500s.
+- `on page hit` still fires. This means your error page handler can catch 500s.
 
-If the error occurs during `on page hit` itself, it's logged but there is no further recovery — the 500 status stands.
+A response that has already been sent, such as a redirect or a body larger than the response buffer, cannot be changed.
+
+An exception in an `on page hit` handler is logged. The other `on page hit` handlers still run and the response keeps its status, so a failing hit counter does not take the page down.
 
 ### Step 13: Logging
 
@@ -224,8 +228,8 @@ Static file serving is handled at the Jetty level, before `HttpRequestHandler`. 
 |---|---|---|
 | Method not in whitelist | **405** | Immediate response. No alerts fire. |
 | No handler matched | **404** | Set after `invokeAll` returns. `on page hit` still fires. |
-| Handler exception | **500** | Logged. `on page hit` still fires (for errors in route handlers). |
-| `on page hit` exception | **500** | Logged. No further recovery. |
+| Route handler exception | **500** | Logged. The remaining route handlers are skipped. `on page hit` still fires. |
+| `on page hit` exception | *(set by the route)* | Logged. The other `on page hit` handlers still run. |
 
 The **default content type** for all responses is `text/html;charset=UTF-8`, set at the start of processing. JSON responses override this when you call `writeToClient(Map)` or `writeToClient(List)`.
 

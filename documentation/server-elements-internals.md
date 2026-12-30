@@ -345,7 +345,7 @@ while (text.contains('<g:')) {
 }
 ```
 
-The `hud:` prefix is aliased to `g:` for backward compatibility.
+The `hud:` prefix is an alias for `g:`.
 
 In `processTag()`, the engine checks two registries:
 1. **Built-in generators** (`generators` map) — handles tags like `<g:javascript>` and `<g:prime>`
@@ -363,7 +363,7 @@ if (knownElement) {
 }
 ```
 
-The engine receives a Launchpad via its constructor (`new SpaceportTemplateEngine(launchpad)`), so each slice's templates see its own local Elements plus the shared pool. The no-arg constructor still works for callers without a Launchpad context — those fall back to the shared pool only, matching the legacy single-Launchpad behavior.
+The engine receives a Launchpad via its constructor (`new SpaceportTemplateEngine(launchpad)`), so each slice's templates see its own local Elements plus the shared pool. The no-arg constructor is for callers without a Launchpad context. It resolves elements from the shared pool only.
 
 This produces intermediate HTML with:
 - `<!-- id-styles -->` — placeholder for CSS injection
@@ -811,7 +811,7 @@ Reconciliation **preserves existing entries** and only adds what's missing. Exis
 
 ### Why this matters in practice
 
-Reactive lists are a common pattern. Before this reconciliation, anything like `items.combine { "<g:row>..." }` where `items` grew over time silently dropped Elements past the initial count — they appeared in the DOM as bare custom tags but without their handler hookup, so any `@Bind`-driven JS behavior didn't work for the elements born via reactive update.
+Reactive lists are a common pattern. When `items` grows in an expression like `items.combine { "<g:row>..." }`, reconciliation creates an Element instance for each additional row, so rows added by a reactive update have their handlers and `@Bind`-driven JS behavior attached, like the rows from the initial render.
 
 The reconcile pass also handles the case where a reactive expression initially evaluated to an empty list. Stashing placeholders on each render and reconciling their count ensures that subsequent updates create any required instances.
 
