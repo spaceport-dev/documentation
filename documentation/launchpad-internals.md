@@ -131,7 +131,7 @@ ${ _{ ;try{$myHandler.delegate=actionDelegate;$myHandler.resolveStrategy=Closure
 
 This transformation also applies to regular script-scoped closure assignments (`= { ... }`) that contain `$closureName()` calls.
 
-**7. Root-level `def` removal.** The `removeDefsOutsideBraces()` method strips `def` keywords from variable declarations in `<% %>` scriptlets at the root scope (not inside `{ }` blocks). The word "def" in page text, scripts, and attributes is left alone. It uses brace-depth tracking to determine whether each `def` is at the top level:
+**7. Root-level `def` removal.** The `removeDefsOutsideBraces()` method strips `def` keywords from variable declarations in `<% %>` scriptlets at the root scope (not inside `{ }` blocks). Page text, scripts, and attributes are not affected. It uses brace-depth tracking to determine whether each `def` is at the top level:
 
 ```groovy
 text = removeDefsOutsideBraces(text)

@@ -648,7 +648,7 @@ Clears all Launchpad-owned element state: iterates `byName.values()` and clears 
 | `sourcePath` | `String` | The Launchpad's source directory (always normalized to end with `/`). Contains `parts/` and optionally `elements/`. |
 | `launchID` | `String` | Unique identifier for this Launchpad instance, generated as a UUID. Used to associate WebSocket connections with their template bindings. |
 | `binding` | `Map` | Per-Launchpad script-binding map (`Collections.synchronizedMap`). Holds template variables, reactions, server-action bindings, and internal state. |
-| `elements` | `ConcurrentHashMap<String, Class>` | Per-Launchpad local element map, keyed by kebab-case tag name. Always checked first during element resolution. Replaces the old static `Launchpad.elements`. |
+| `elements` | `ConcurrentHashMap<String, Class>` | Per-Launchpad local element map, keyed by kebab-case tag name. Always checked first during element resolution. |
 | `allowFolderTraversal` | `boolean` | Default `false`. When `false`, template paths containing `..` are rejected to prevent directory traversal. |
 
 

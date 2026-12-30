@@ -521,7 +521,7 @@ Launchpad.poolOwners  // ConcurrentHashMap<String, String>  // name → owning L
 
 The key is the kebab-case element name (e.g., `"star-rating"`); the value is the compiled `Class` object. Resolution from any Launchpad goes `launchpad.elements[name] ?: Launchpad.sharedPool[name]`. See the [Launchpad API reference](launchpad-api.md) for the full multi-Launchpad model and the qualified `<g:slice/element>` syntax.
 
-> **Migration note:** `Launchpad.elements` (a *static* map in earlier versions) was replaced by the per-instance `launchpad.elements`. Code that did `Launchpad.elements.put(name, cls)` should migrate to `launchpad.elements.put(name, cls)`.
+`elements` belongs to each Launchpad instance. To register an element in code, use `launchpad.elements.put(name, cls)`.
 
 ### Hot Reload
 

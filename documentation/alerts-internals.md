@@ -185,6 +185,8 @@ Exceptions thrown inside a handler's `buzz()` method are caught, printed to stde
 - Cancel the handler chain
 - Affect subsequent handlers
 
-This means a buggy handler cannot break the dispatch loop, and `on page hit` handlers are isolated in the same way. An HTTP route handler that throws stops the route pass and produces a 500 (see [Routing Internals](routing-internals.md#step-12-error-handling)). However, it also means errors can be silently swallowed if you're not watching stderr.
+This means a buggy handler cannot break the dispatch loop, but its errors are easy to miss if you're not watching stderr. `on page hit` handlers are isolated in this way too.
+
+An HTTP route handler that throws stops the route pass and produces a 500. See [Routing Internals](routing-internals.md#step-12-error-handling).
 
 `AnnotatedAlert.buzz()` specifically catches `IllegalArgumentException` separately (for method signature mismatches) and prints a distinct error message.

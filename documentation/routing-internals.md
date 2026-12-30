@@ -229,7 +229,7 @@ Static file serving is handled at the Jetty level, before `HttpRequestHandler`. 
 | Method not in whitelist | **405** | Immediate response. No alerts fire. |
 | No handler matched | **404** | Set after `invokeAll` returns. `on page hit` still fires. |
 | Route handler exception | **500** | Logged. The remaining route handlers are skipped. `on page hit` still fires. |
-| `on page hit` exception | *(unchanged)* | Logged. The other `on page hit` handlers still run. |
+| `on page hit` exception | *(set by the route)* | Logged. The other `on page hit` handlers still run. |
 
 The **default content type** for all responses is `text/html;charset=UTF-8`, set at the start of processing. JSON responses override this when you call `writeToClient(Map)` or `writeToClient(List)`.
 
