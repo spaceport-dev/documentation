@@ -72,6 +72,8 @@ This ObjectMapper is used for all document serialization and deserialization bet
 - **On `getUncached()`**: The cache is bypassed entirely. A fresh copy is fetched from CouchDB without replacing or modifying the cached entry.
 - **On `getIfExists()`**: Uses the same cache-first logic as `get()`.
 - **On `exists()`**: Always bypasses the cache (`ignoreCache = true`) to check actual database state.
+- **On `save()`**: A successful save replaces any other copy cached under the same id, for example when saving an instance from `getUncached()`: that copy is evicted. A save that doesn't succeed evicts the instance itself (see [Refused Saves](#refused-saves)).
+- **On `remove()`**: The cache entry is evicted when CouchDB deletes the document, and when it refuses to. Without an answer from CouchDB, the entry stays.
 - **On `close()`**: The document is removed from the cache. The next `get()` call will fetch from CouchDB.
 - **On `asType()` (type conversion)**: If the target type differs from the cached type, the cache entry is evicted and the document is re-fetched as the new type via `getAs()`.
 - **On `View.getDocuments()` with `include_docs`**: The cache is **not** touched. Documents are deserialized straight from the view row payload and come back as detached, base-`Document` instances. Without `include_docs`, `getDocuments()` falls back to `getDoc(id, ...)` per row, which reads and populates the cache normally.
@@ -87,7 +89,7 @@ For example, `"settings/my-app"` or `"_design/views/articles"`.
 ### Cache Implications
 
 - Multiple calls to `Document.get('x', 'db')` return the **same object instance**, so mutations are visible to all holders of that reference.
-- The cache is never automatically invalidated. If another process modifies a document in CouchDB, the cached copy stays stale until `close()` is called or a save of it is refused as a conflict (see [Refused Saves](#refused-saves)).
+- The cache does not follow changes made outside the application. If another process modifies a document in CouchDB, the cached copy stays stale until `close()` is called or a save or remove of it is refused as a conflict (see [Refused Saves](#refused-saves)).
 - The cache is application-wide (static field), so all threads share the same document instances.
 
 ---
@@ -171,7 +173,9 @@ The conflict path uses `CouchHandler.getDocRevision()` to fetch a specific histo
 
 ### Refused Saves
 
-A refused save leaves the newer revision in CouchDB untouched. The instance keeps its unsaved changes and its old `_rev`, and is removed from the cache, so the next `get()` returns the current revision. Reapply the change to that copy and save again. Cargo mirrored to a document recovers the same way: its next change saves onto the current revision.
+A refused save leaves the revision in CouchDB untouched. The instance keeps its unsaved changes and its `_rev`, and is removed from the cache, so the next `get()` returns the stored revision. This applies to every save that doesn't succeed: a revision conflict, a `validate_doc_update` rule (`error: 'forbidden'`), or a request that fails, where `save()` returns `null` or throws.
+
+After a conflict, reapply the change to a fresh copy and save that. After any other refusal, the same instance can be corrected and saved again. Cargo mirrored to a document recovers the same way: its next change saves onto the current revision.
 
 Within one process, `get()` hands every caller the same cached instance and `save()` is `synchronized` on it, so conflicts come from other processes sharing the database, instances loaded with `getUncached()`, or edits made outside the application.
 

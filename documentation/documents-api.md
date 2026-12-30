@@ -179,6 +179,7 @@ Operation result = doc.save()
   7. On success (`o?.ok == true`), updates `_rev` with the new revision and refreshes `_attachments` with CouchDB's `stub: true` entries if inline attachments were uploaded, so later saves do not re-upload attachment bytes.
   8. Fires `on document modified` (synchronous, post-write).
   9. Fires `on document saved` (asynchronous, in a new thread).
+- **Failed saves:** When a save doesn't succeed (a revision conflict, a `validate_doc_update` rule, or CouchDB being unreachable), the document is dropped from the cache, so the next `get()` loads what is stored. This instance keeps its unsaved changes: correct them and call `save()` again.
 - **Revision conflicts:** When this instance's `_rev` is out of date, `save()` writes nothing and returns an `Operation` with `ok: false` and `error: 'conflict'`. The newer revision in CouchDB is kept, this instance keeps its unsaved changes, and the document is dropped from the cache so the next `get()` loads the current revision. Reload and reapply the change:
 
   ```groovy
@@ -204,6 +205,8 @@ Operation result = doc.remove()
 ```
 
 - **Returns:** `Operation`.
+- **Cache:** The document leaves the cache, so `getIfExists()` returns `null`. If CouchDB refuses, for example because the document was saved elsewhere, it leaves the cache too: `get()` it again and remove the current revision.
+- **Mirrored Cargo:** Cargo from `Cargo.fromDocument()` is disconnected. It keeps its values, but later changes to it are not saved.
 - **Alerts fired:** `on document remove` (before delete), `on document removed` (after delete), `on document modified` (after delete, with `action: 'removed'`).
 
 ---

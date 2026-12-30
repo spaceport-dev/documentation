@@ -70,7 +70,7 @@ These are called during hot-reload to tear down and rebuild the handler registry
    - If the handler has a `compiledPattern` (regex hook), uses `Matcher.matches()` against the full hookString. On match, extracts capture groups into `result.matches`.
    - Otherwise, uses `hookString.equalsIgnoreCase()` for case-insensitive string comparison.
 5. **Execution:** Calls `handler.buzz(result)`. For `AnnotatedAlert`, this invokes the static method via reflection: `m.invoke(null, result)`.
-6. **Error handling:** Each handler invocation is wrapped in try-catch. Exceptions are printed to stderr but do **not** propagate or cancel the chain.
+6. **Error handling:** Each handler invocation is wrapped in try-catch. Exceptions are printed to stderr and recorded in `result.error`, but do **not** propagate or cancel the chain. HTTP routes are the exception: see [`invokeAll`](#alertsinvokeallhookstrings-context).
 7. **Called flag:** `result.called` is set to `true` when a matching handler executes — unless the handler is `passive`. A passive hook (`hook.passive == true`) runs `buzz()` exactly as a normal hook — same matching, capture groups, priority position, and error handling — but skips the `called` bookkeeping (`if (!hook.passive) result.called = true`). This is what lets broad wildcard middleware run on every request without marking unrouted paths as handled.
 8. **Return:** Returns the mutated Result.
 
@@ -82,13 +82,15 @@ The key difference from calling `invoke` twice: the **global priority order is p
 
 The `passive` flag is honored at both dispatch sites — `invoke` and `invokeAll` guard the `called` assignment identically. A single hook can match more than one of the event strings passed to `invokeAll`; a passive hook stays passive across all of them, never setting `called` regardless of how many strings it matches.
 
+When the result is an `HttpResult`, a handler that throws ends the pass: no further handlers run, whether or not the handler that threw is `passive`. A gate that fails therefore never lets a request through to the route it protects. For other result types, the remaining handlers run, as with `invoke`.
+
 ### HTTP Request Flow
 
 The `HttpRequestHandler` (Jetty handler) processes each request as:
 
 1. Builds an `HttpContext` with request, response, parsed data, cookies, headers, method, target, dock, client, and `resultType = HttpResult.class`.
 2. Calls `Alerts.invokeAll(['on <target> hit', 'on <target> <METHOD>'], context)`.
-3. If `result.called` is false (no non-passive handler matched), sets response status to 404. Passive hooks deliberately leave `called` untouched, so a global wildcard middleware (`~on /(.*) hit` with `passive = true`) can run on an unrouted path without suppressing this fallback.
+3. If a handler threw (`result.error` is set), discards the partial response and sets the status to 500. Otherwise, if `result.called` is false (no non-passive handler matched), sets response status to 404. Passive hooks deliberately leave `called` untouched, so a global wildcard middleware (`~on /(.*) hit` with `passive = true`) can run on an unrouted path without suppressing this fallback.
 4. Calls `Alerts.invoke('on page hit', context)` — the catch-all that fires on **every** request, even after errors.
 
 ### WebSocket Message Flow
@@ -177,12 +179,12 @@ These handlers use default priority (0), so user handlers with higher priority w
 
 ## Error Handling
 
-Exceptions thrown inside a handler's `buzz()` method are caught and printed to stderr. They do **not**:
+Exceptions thrown inside a handler's `buzz()` method are caught, printed to stderr, and recorded in `result.error`. For every event except HTTP routes, they do **not**:
 
 - Propagate to the caller
 - Cancel the handler chain
 - Affect subsequent handlers
 
-This means a buggy handler cannot break the dispatch loop. However, it also means errors can be silently swallowed if you're not watching stderr.
+This means a buggy handler cannot break the dispatch loop, and `on page hit` handlers are isolated in the same way. An HTTP route handler that throws stops the route pass and produces a 500 (see [Routing Internals](routing-internals.md#step-12-error-handling)). However, it also means errors can be silently swallowed if you're not watching stderr.
 
 `AnnotatedAlert.buzz()` specifically catches `IllegalArgumentException` separately (for method signature mismatches) and prints a distinct error message.

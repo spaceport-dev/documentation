@@ -487,10 +487,11 @@ ${ navHtml }
 
 ### `<g:prime>` Tag
 
-Declarative syntax for priming. The template is included during preprocessing, before the main template is compiled.
+Declarative syntax for priming, equivalent to `${ prime('partials/sidebar.ghtml') }`. `src` is a part name or a single `${ expression }`.
 
 ```html
 <g:prime src="partials/sidebar.ghtml"/>
+<g:prime src="${ sidebarPart }"/>
 ```
 
 ### Variable Sharing Across Parts
